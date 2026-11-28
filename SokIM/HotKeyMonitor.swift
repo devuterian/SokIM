@@ -9,6 +9,65 @@ private var clearingStuckCapsLock = false
 /** 원격 제어 앱이 넣은 오른쪽 ⌘·⌥의 눌림 상태. down에서 한 번만 전환한다. */
 private var remoteRotateKeyDown: Set<Int64> = []
 
+/** 원격 왼쪽 ⌥+Tab을 ⌘+Tab으로 바꾸는 중인지. 왼쪽 ⌥를 뗄 때 ⌘도 뗀다. */
+private var remoteAltTabActive = false
+
+/**
+ 원격 제어 앱이 넣은 왼쪽 ⌥+Tab → ⌘+Tab. 처리했으면 바꾼 이벤트를, 상관없으면 nil을 돌려준다.
+ ⌘ 눌림·뗌은 탭 위치에 직접 넣어서 앱 전환기가 ⌘를 누른 채로 보게 한다.
+ */
+private func remapRemoteAltTab(_ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent, keycode: Int64) -> Unmanaged<CGEvent>? {
+    guard Preferences.remoteAltTab else { return nil }
+    let pid = event.getIntegerValueField(.eventSourceUnixProcessID)
+    guard pid != 0 && pid != Int64(getpid()) else { return nil }
+    let raw = event.flags.rawValue
+    let leftAlt = UInt64(NX_DEVICELALTKEYMASK)
+    let altMask = UInt64(NX_ALTERNATEMASK)
+    let cmdFlags = UInt64(NX_COMMANDMASK) | UInt64(NX_DEVICELCMDKEYMASK)
+
+    func postCommand(down: Bool) {
+        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Command), keyDown: down) else { return }
+        e.type = .flagsChanged
+        e.flags = CGEventFlags(rawValue: down ? cmdFlags | (raw & UInt64(NX_SHIFTMASK | NX_DEVICELSHIFTKEYMASK)) : 0)
+        e.tapPostEvent(proxy)
+    }
+    func asCommand(_ e: CGEvent) -> Unmanaged<CGEvent> {
+        var f = e.flags.rawValue & ~(altMask | leftAlt)
+        f |= cmdFlags
+        e.flags = CGEventFlags(rawValue: f)
+        return Unmanaged.passUnretained(e)
+    }
+
+    switch type {
+    case .keyDown where keycode == Int64(kVK_Tab):
+        let leftAltOnly = raw & leftAlt != 0 && raw & UInt64(NX_DEVICERALTKEYMASK) == 0 && raw & UInt64(NX_COMMANDMASK) == 0
+        if leftAltOnly {
+            if !remoteAltTabActive {
+                remoteAltTabActive = true
+                notice("원격 ⌥+Tab → ⌘+Tab (pid \(pid))")
+                postCommand(down: true)
+            }
+            return asCommand(event)
+        }
+        if remoteAltTabActive && raw & altMask == 0 {
+            // ⌥ 뗌을 놓쳤으면 여기서 마무리
+            remoteAltTabActive = false
+            postCommand(down: false)
+        }
+        return nil
+    case .keyUp where keycode == Int64(kVK_Tab):
+        return remoteAltTabActive ? asCommand(event) : nil
+    case .flagsChanged where keycode == Int64(kVK_Option):
+        if remoteAltTabActive && raw & leftAlt == 0 {
+            remoteAltTabActive = false
+            postCommand(down: false)
+        }
+        return nil
+    default:
+        return nil
+    }
+}
+
 func resetCapsLockTapDown() {
     capsLockTapDown = false
 }
@@ -105,12 +164,22 @@ class HotKeyMonitor {
             options: .defaultTap,
             eventsOfInterest: CGEventMask(
                 1 << CGEventType.keyDown.rawValue
+                | 1 << CGEventType.keyUp.rawValue
                 | 1 << CGEventType.flagsChanged.rawValue
             ),
-            callback: { _, type, event, _ in
+            callback: { proxy, type, event, _ in
                 debug("\(type) \(event.flags)")
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                     appDelegate()?.restartMonitors(nil)
+                    return Unmanaged.passUnretained(event)
+                }
+
+                // 원격 왼쪽 ⌥+Tab → ⌘+Tab. keyUp은 이것 때문에만 받으니 나머지는 그대로 보낸다.
+                let altTabKeycode = event.getIntegerValueField(.keyboardEventKeycode)
+                if let remapped = remapRemoteAltTab(proxy, type, event, keycode: altTabKeycode) {
+                    return remapped
+                }
+                if type == .keyUp {
                     return Unmanaged.passUnretained(event)
                 }
 

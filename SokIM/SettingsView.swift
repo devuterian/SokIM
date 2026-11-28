@@ -42,6 +42,7 @@ private struct GeneralSettingsView: View {
     @SwiftUI.State private var graveOverWon = Preferences.graveOverWon
     @SwiftUI.State private var suppressABC = Preferences.suppressABC
     @SwiftUI.State private var remoteRightOption = Preferences.remoteRightOption
+    @SwiftUI.State private var remoteAltTab = Preferences.remoteAltTab
     @SwiftUI.State private var debugMode = Preferences.debug
     @SwiftUI.State private var isInputMonitoringGranted = false
     @SwiftUI.State private var isAccessibilityGranted = false
@@ -75,6 +76,10 @@ private struct GeneralSettingsView: View {
                     Text("원격 제어 오른쪽 ⌥")
                     Text("StarDesk 같은 원격 제어 앱에서 Windows 오른쪽 Alt(한/영)로 한/A를 전환해요.")
                 }
+                Toggle(isOn: $remoteAltTab) {
+                    Text("원격 제어 Alt+Tab")
+                    Text("원격 제어 앱에서 누른 왼쪽 Alt+Tab을 ⌘+Tab으로 바꿔 앱을 전환해요.")
+                }
                 Toggle("디버그 모드", isOn: $debugMode)
             }
 
@@ -92,6 +97,7 @@ private struct GeneralSettingsView: View {
         .onChange(of: graveOverWon) { Preferences.graveOverWon = $0 }
         .onChange(of: suppressABC) { Preferences.suppressABC = $0 }
         .onChange(of: remoteRightOption) { Preferences.remoteRightOption = $0 }
+        .onChange(of: remoteAltTab) { Preferences.remoteAltTab = $0 }
         .onChange(of: debugMode) { Preferences.debug = $0 }
         .onAppear(perform: checkPermissions)
         // 시스템 설정에서 바꾼 권한을 반영

@@ -42,6 +42,7 @@ private struct Defaults {
         case graveOverWon = "GraveOverWon"
         case suppressABC = "SuppressABC"
         case remoteRightOption = "RemoteRightOption"
+        case remoteAltTab = "RemoteAltTab"
         case debug = "Debug"
     }
 
@@ -92,6 +93,16 @@ struct Preferences {
         set {
             _remoteRightOption = newValue
             Defaults.set(.remoteRightOption, newValue)
+        }
+    }
+
+    /** 원격 제어 앱이 보낸 왼쪽 ⌥+Tab(리눅스·Windows Alt+Tab)을 ⌘+Tab(앱 전환)으로 */
+    private static var _remoteAltTab = Defaults.get(.remoteAltTab) ?? true
+    static var remoteAltTab: Bool {
+        get { _remoteAltTab }
+        set {
+            _remoteAltTab = newValue
+            Defaults.set(.remoteAltTab, newValue)
         }
     }
 
