@@ -517,8 +517,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         if event.isARepeat, let down = state.down { state.next(down) }
 
         // 별도 처리: 다른 앱이 보안 입력을 놓지 않아 inputs를 받을 수 없는 경우 event로 입력
-        if inputs.isEmpty && IsSecureEventInputEnabled(), let tuple = state.engine.eventToTuple(event) {
-            debug("보안 입력 중 event로 입력: \(tuple)")
+        // Parsec·StarDesk 같은 원격 앱이 CGEventPost로 넣은 키도 HID에 안 잡히니 같은 방식으로 입력
+        let sourcePID = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0
+        let isRemoteEvent = sourcePID != 0 && sourcePID != Int64(getpid())
+        if inputs.isEmpty && (IsSecureEventInputEnabled() || isRemoteEvent), let tuple = state.engine.eventToTuple(event) {
+            debug("보안 입력·원격 키 event로 입력: \(tuple) pid=\(sourcePID)")
             state.next(tuple)
         }
 

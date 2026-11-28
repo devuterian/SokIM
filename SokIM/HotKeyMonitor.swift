@@ -171,7 +171,12 @@ class HotKeyMonitor {
                 if type == .flagsChanged
                     && ((keycode == Int64(kVK_RightOption) && remoteRightOptionIsRotate)
                         || (keycode == Int64(kVK_RightCommand) && remoteRightCommandIsRotate)) {
-                    let isDown = keycode == Int64(kVK_RightOption) ? isRightOption : isRightCommand
+                    var isDown = keycode == Int64(kVK_RightOption) ? isRightOption : isRightCommand
+                    // Parsec 등 일부 원격 앱은 수식키 눌림·뗌을 플래그 없이(0) 넣는다 → 번갈아 센다
+                    let modMask = Int32(NX_ALTERNATEMASK | NX_COMMANDMASK | NX_DEVICERALTKEYMASK | NX_DEVICERCMDKEYMASK)
+                    if isRemote && flags & modMask == 0 {
+                        isDown = !remoteRotateKeyDown.contains(keycode)
+                    }
                     if isDown && !remoteRotateKeyDown.contains(keycode) {
                         remoteRotateKeyDown.insert(keycode)
                         if isSokIMCurrentInputSource() {
