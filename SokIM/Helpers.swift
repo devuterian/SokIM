@@ -12,7 +12,7 @@ func debug(_ message: @autoclosure () -> String = "",
            function: String = #function) {
     if Preferences.debug {
         let message = message()
-        Logger().debug("\(fileID, privacy: .public): \(function, privacy: .public) \(message, privacy: .public)")
+        Logger().debug("\(fileID, privacy: .public): \(function, privacy: .public) \(message, privacy: .private)")
     }
 }
 

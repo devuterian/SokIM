@@ -68,6 +68,18 @@ private func remapRemoteAltTab(_ proxy: CGEventTapProxy, _ type: CGEventType, _ 
     }
 }
 
+/** 탭이 꺼졌다 다시 켜질 때 원격 키 상태를 비운다. ⌥ 뗌을 놓쳤으면 ⌘ 뗌도 보낸다. */
+func resetRemoteKeyState() {
+    if remoteAltTabActive,
+       let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Command), keyDown: false) {
+        e.type = .flagsChanged
+        e.flags = CGEventFlags(rawValue: 0)
+        e.post(tap: .cghidEventTap)
+    }
+    remoteAltTabActive = false
+    remoteRotateKeyDown.removeAll()
+}
+
 func resetCapsLockTapDown() {
     capsLockTapDown = false
 }
@@ -152,6 +164,7 @@ class HotKeyMonitor {
 
     private func startCGEvent() throws {
         debug()
+        resetRemoteKeyState()
 
         if tap != nil || source != nil {
             warning("초기화된 tap 또는 source가 이미 있음")
