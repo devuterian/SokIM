@@ -503,6 +503,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             return true
         }
 
+        // 별도 처리: CrossOver·Wine 게임은 영문일 때 키를 그대로 넘겨야 WASD가 먹는다.
+        // 속이 글자를 넣으면 Wine은 키 눌림(WM_KEYDOWN) 대신 글자만 받는다.
+        if state.engine == state.engines.A && isFrontmostWineApp() {
+            _ = inputMonitor.flush()
+            state.clear(composed: true, composing: true)
+            return false
+        }
+
         // inputs 처리 시작
         var inputs = inputMonitor.flush()
         filterInputs(&inputs, event: event)
@@ -950,10 +958,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         notice("AppleEnabledThirdPartyInputSources에 속 추가")
     }
 
+    /** CrossOver·Wine으로 띄운 윈도우 앱은 번들 ID가 없고 이름이 .exe로 끝난다. */
+    private func isFrontmostWineApp(_ candidate: NSRunningApplication? = nil) -> Bool {
+        guard let app = candidate ?? NSWorkspace.shared.frontmostApplication else { return false }
+        let name = (app.localizedName ?? "").lowercased()
+        let path = (app.executableURL?.path ?? "").lowercased()
+        return name.hasSuffix(".exe") || path.contains("winetemp-") || path.contains("/wine")
+    }
+
     private func looksLikeFrontmostRawGame(_ candidate: NSRunningApplication? = nil) -> Bool {
         guard let app = candidate ?? NSWorkspace.shared.frontmostApplication else { return false }
         let bundle = app.bundleIdentifier ?? ""
         let name = (app.localizedName ?? "").lowercased()
+        // CrossOver·Wine 윈도우 앱도 번들 ID가 없다. 마인크래프트용 ABC→속 되돌리기에서 뺀다.
+        if isFrontmostWineApp(app) {
+            return false
+        }
         return bundle.isEmpty || bundle.contains("minecraft") || name.contains("java")
     }
 
