@@ -475,6 +475,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         else {
             return false
         }
+        // 별도 처리: scrcpy(uhid)는 키 이벤트만 폰으로 보낸다. 속이 한글을 글자로 넣으면 폰에 아무것도 안 간다.
+        if isFrontmostScrcpy() {
+            _ = inputMonitor.flush()
+            state.clear(composed: true, composing: true)
+            return false
+        }
         let event = stripRotateModifiersWhileHIDBlocked(rawEvent)
         self.sender = sender
         rememberClient(sender)
@@ -661,6 +667,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     /** HID 단축키로 한/A를 즉시 전환하고, 이후 handle()의 중복 전환을 막는다 */
     func rotateFromShortcut() {
         debug()
+        // scrcpy가 맨 앞이면 오른쪽 ⌘ 등은 폰 한/영 전환용이라 맥의 한/A는 그대로 둔다.
+        guard !isFrontmostScrcpy() else { return }
         commit()
         state.rotateFromShortcut()
     }
@@ -668,6 +676,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     /** ABC 등 다른 소스에서 Caps Lock 한/A를 누르면 속을 한글 엔진으로 고른다. */
     func selectSokIMHangulFromShortcut() {
         debug()
+        guard !isFrontmostScrcpy() else { return }
         commit()
         state.engine = state.engines.한
         statusBar.setEngine(state.engines.한)
@@ -966,8 +975,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         return name.hasSuffix(".exe") || path.contains("winetemp-") || path.contains("/wine")
     }
 
+    /** scrcpy 창이 맨 앞인지. 번들 ID가 없어서 raw 게임처럼 보이지만 속이 건드리면 안 되는 앱이다. */
+    func isFrontmostScrcpy(_ candidate: NSRunningApplication? = nil) -> Bool {
+        guard let app = candidate ?? NSWorkspace.shared.frontmostApplication else { return false }
+        return app.executableURL?.lastPathComponent == "scrcpy" || app.localizedName == "scrcpy"
+    }
+
     private func looksLikeFrontmostRawGame(_ candidate: NSRunningApplication? = nil) -> Bool {
         guard let app = candidate ?? NSWorkspace.shared.frontmostApplication else { return false }
+        if isFrontmostScrcpy(app) {
+            return false
+        }
         let bundle = app.bundleIdentifier ?? ""
         let name = (app.localizedName ?? "").lowercased()
         // CrossOver·Wine 윈도우 앱도 번들 ID가 없다. 마인크래프트용 ABC→속 되돌리기에서 뺀다.
