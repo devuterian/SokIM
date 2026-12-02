@@ -187,6 +187,12 @@ class HotKeyMonitor {
                     return Unmanaged.passUnretained(event)
                 }
 
+                // scrcpy가 맨 앞이면 한/A 키를 포함해 키를 그대로 통과시킨다.
+                // 폰 조작 앱(Flip5 Control)이 오른쪽 ⌘로 폰의 한/영을 전환하는데, 속이 탭 순서상 앞에 있으면 그 키를 먼저 삼킨다.
+                if appDelegate()?.isFrontmostScrcpy() == true {
+                    return Unmanaged.passUnretained(event)
+                }
+
                 // 원격 왼쪽 ⌥+Tab → ⌘+Tab. keyUp은 이것 때문에만 받으니 나머지는 그대로 보낸다.
                 let altTabKeycode = event.getIntegerValueField(.keyboardEventKeycode)
                 if let remapped = remapRemoteAltTab(proxy, type, event, keycode: altTabKeycode) {
