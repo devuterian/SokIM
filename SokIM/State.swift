@@ -34,19 +34,13 @@ struct State: CustomStringConvertible {
     // MARK: - Input
 
     /** modifier 키 눌림 상태 (InputMonitor와 유사) */
-    var modifier: [ModifierUsage: InputType] = [:]
+    private var modifier: [ModifierUsage: InputType] = [:]
 
     /** Input 처리에서 도출된 Caps Lock 키 활성화 상태 */
     private var isCapsLockOn = false
 
-    /** 한/A 전환이 Caps Lock인 경우 Caps Lock이 활성화/비활성화 되는 과정에서 한/A 전환이 진행될 수 있는지 여부를 판단하는 플래그 (InputMonitor와 유사) */
-    private var canCapsLockRotate = true
-
     /** InputMonitor가 이미 한/A 전환을 반영한 경우 handle()의 중복 rotate를 건너뛴다 */
     private var skipNextRotate = false
-
-    /** 마지막으로 keyDown이었던 Caps Lock Input */
-    private var lastCapsLockDownInput: Input?
 
     /** 현재 눌려있는 Input, 반복 입력 시 사용 */
     private(set) var down: Input?
@@ -67,18 +61,10 @@ struct State: CustomStringConvertible {
             if (type, key) == (.keyDown, .capsLock) {
                 if Preferences.rotateShortcuts.contains(.capsLock) {
                     isCapsLockOn = false
-                    lastCapsLockDownInput = input
                     skipNextRotate = false
                 } else {
                     isCapsLockOn.toggle()
                 }
-            }
-
-            // Caps Lock keyUp: 800ms 홀드는 InputMonitor 타이머가 StatusBar와 함께 처리한다.
-            // HID timestamp로 여기서 engine만 A로 바꾸면 트레이와 입력이 어긋난다.
-            if (type, key) == (.keyUp, .capsLock)
-                && Preferences.rotateShortcuts.contains(.capsLock) {
-                lastCapsLockDownInput = nil
             }
         }
         // 그 외 경우 중 keyDown인 경우
@@ -90,11 +76,8 @@ struct State: CustomStringConvertible {
             let keys = InputModifiers(modifier, shortcuts: shortcuts)
             if usage == SpecialUsage.space.rawValue,
                let shortcut = keys.spaceShortcut, shortcuts.contains(shortcut) {
-                if skipNextRotate {
-                    skipNextRotate = false
-                } else {
-                    rotate()
-                }
+                if !skipNextRotate { toggleEngine() }
+                skipNextRotate = false
                 return
             }
 
@@ -145,11 +128,15 @@ struct State: CustomStringConvertible {
         self.engine = engine
     }
 
-    /** HID 단축키에서 즉시 전환하고, 이어지는 handle()의 rotate()는 건너뛴다 */
+    private mutating func toggleEngine() {
+        engine = engine == engines.한 ? engines.A : engines.한
+    }
+
+    /** HID 단축키에서 즉시 전환하고 이어지는 handle()의 중복 전환을 건너뛴다 */
     mutating func rotateFromShortcut() {
         debug()
 
-        engine = engine == engines.한 ? engines.A : engines.한
+        toggleEngine()
         skipNextRotate = true
         appDelegate()?.statusBar.setEngine(engine)
     }
@@ -159,21 +146,7 @@ struct State: CustomStringConvertible {
         debug()
 
         skipNextRotate = false
-        engine = engine == engines.한 ? engines.A : engines.한
-    }
-
-    /** 사용 가능한 다음 engine으로 변경 */
-    mutating func rotate() {
-        debug()
-
-        if skipNextRotate {
-            skipNextRotate = false
-            debug("단축키 전환이 이미 반영됨")
-            appDelegate()?.statusBar.setEngine(engine)
-            return
-        }
-
-        engine = engine == engines.한 ? engines.A : engines.한
+        toggleEngine()
     }
 
     // MARK: - CharTuple

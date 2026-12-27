@@ -34,30 +34,25 @@ private struct Hangul {
         debug("\(input)")
 
         // 분해형 초·중·종성은 한 음절로 합치고, 부호가 붙은 글자는 원문을 유지한다.
-        let character: Character
-        if input.unicodeScalars.count == 1 {
-            character = input
+        let scalar: Unicode.Scalar
+        if input.unicodeScalars.count == 1, let first = input.unicodeScalars.first {
+            scalar = first
         } else {
             let normalized = String(input).decomposedStringWithCanonicalMapping.precomposedStringWithCanonicalMapping
-            guard normalized.unicodeScalars.count == 1, let syllable = normalized.first else { return nil }
-            character = syllable
+            guard normalized.unicodeScalars.count == 1, let first = normalized.unicodeScalars.first else { return nil }
+            scalar = first
         }
 
-        switch character {
-            // 초성만, 단독 자음
-        case "ㄱ"..."ㅎ" where choMap[character] != nil:
-            cho = character
-
-            // 중성만, 단독 모음
-        case "ㅏ"..."ㅣ" where jungMap[character] != nil:
-            jung = character
-
-            // 초성+중성 또는 초성+중성+종성
-        case "가"..."힣":
-            let offsetIdx = Int(character.unicodeScalars.first!.value - 0xAC00)
-            let jongIdx = offsetIdx % 28
-            let jungIdx = ((offsetIdx - jongIdx) / 28) % 21
-            let choIdx = (offsetIdx - jongIdx - jungIdx * 28) / (28 * 21)
+        switch scalar.value {
+        case 0x3131...0x314E where choMap[input] != nil: // ㄱ...ㅎ 중 초성
+            cho = input
+        case 0x314F...0x3163: // ㅏ...ㅣ
+            jung = input
+        case 0xAC00...0xD7A3: // 가...힣
+            let offset = Int(scalar.value) - 0xAC00
+            let jongIdx = offset % 28
+            let jungIdx = offset / 28 % 21
+            let choIdx = offset / (28 * 21)
 
             cho = choArr[choIdx]
             jung = jungArr[jungIdx]
@@ -270,38 +265,15 @@ struct TwoSetEngine: Engine {
     static func backspaceComposing(_ char: Character) -> Character? {
         debug()
 
-        let hangul = Hangul(char)
-
-        switch (hangul?.cho, hangul?.jung, hangul?.jong) {
-            // ㄲ -> nil / ㄱ -> nil
-        case (_?, nil, nil):
-            return nil
-
-            // ㅢ -> ㅡ / ㅡ -> nil
-        case (nil, let jung?, nil):
-            if let jungs = jamoIntoJamos[jung] {
-                return Hangul(nil, jungs.first, nil)?.character
-            } else {
-                return Hangul(nil, nil, nil)?.character
-            }
-
-            // 긔 -> 그 / 그 -> ㄱ
-        case (let cho?, let jung?, nil):
-            if let jungs = jamoIntoJamos[jung] {
-                return Hangul(cho, jungs.first, nil)?.character
-            } else {
-                return Hangul(cho, nil, nil)?.character
-            }
-
-            // 값 -> 갑 / 갑 -> 가
-        case (let cho?, let jung?, let jong?):
-            if let jongs = jamoIntoJamos[jong] {
-                return Hangul(cho, jung, jongs.first)?.character
-            } else {
-                return Hangul(cho, jung, nil)?.character
-            }
-        default:
+        guard var hangul = Hangul(char) else { return nil }
+        // 이미 검증된 음절에서 마지막 자모 한 단계만 되돌린다.
+        if let jong = hangul.jong {
+            hangul.jong = jamoIntoJamos[jong]?.first
+        } else if let jung = hangul.jung {
+            hangul.jung = jamoIntoJamos[jung]?.first
+        } else {
             return nil
         }
+        return hangul.character
     }
 }

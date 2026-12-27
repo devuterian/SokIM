@@ -48,6 +48,7 @@ enum Regression {
             ])
             check("원화 키 설정", graveKey(expected: "`"))
             check("여러 보조 키와 스페이스", spaceShortcuts())
+            check("단축키 중복 전환 방지", shortcutReplay())
             check("분리된 받침 이동", TwoSetEngine.combineChars("가\u{11A8}", "ㅏ") == "가가")
             check("한글 문자 범위", hangulRanges())
             check("두벌식과 영문 조합", commonCases())
@@ -77,6 +78,18 @@ enum Regression {
             && engine(after: [.leftShift, .leftCommand]) == TwoSetEngine.self
             && engine(after: [.rightControl, .rightShift]) == TwoSetEngine.self
             && engine(after: [.leftOption, .leftShift]) == TwoSetEngine.self
+    }
+
+    static func shortcutReplay() -> Bool {
+        var state = State(engine: TwoSetEngine.self)
+        state.rotateFromShortcut()
+        state.next(Input(usage: ModifierUsage.leftShift.rawValue, type: .keyDown))
+        let space = Input(usage: SpecialUsage.space.rawValue, type: .keyDown)
+        state.next(space)
+        guard state.engine == QwertyEngine.self else { return false }
+        state.next(Input(usage: space.usage, type: .keyUp))
+        state.next(space)
+        return state.engine == TwoSetEngine.self
     }
 
     static func hangulRanges() -> Bool {
