@@ -271,29 +271,10 @@ class InputMonitor {
                 }
             }
         }
-        // 그 외 경우 중 keyDown인 경우
-        else if type == .keyDown {
-            // Command, Shift, Option, Control
-            let isCommandDown = modifier[.leftCommand] == .keyDown || modifier[.rightCommand] == .keyDown
-            let isShiftDown = modifier[.leftShift] == .keyDown || modifier[.rightShift] == .keyDown
-            let isControlDown = modifier[.leftControl] == .keyDown || modifier[.rightControl] == .keyDown
-
-            // 별도 처리: Command/Shift/Control + Space: 한/A 즉시 전환 // TODO: #15
-            if isSokIMCurrentInputSource() && (
-                (
-                    isCommandDown
-                    && usage == SpecialUsage.space.rawValue
-                    && Preferences.rotateShortcuts.contains(.commandSpace)
-                ) || (
-                    isShiftDown
-                    && usage == SpecialUsage.space.rawValue
-                    && Preferences.rotateShortcuts.contains(.shiftSpace)
-                ) || (
-                    isControlDown
-                    && usage == SpecialUsage.space.rawValue
-                    && Preferences.rotateShortcuts.contains(.controlSpace)
-                )
-            ) {
+        else if type == .keyDown && usage == SpecialUsage.space.rawValue {
+            let shortcuts = Preferences.rotateShortcuts
+            if let shortcut = InputModifiers(modifier, shortcuts: shortcuts).spaceShortcut,
+               shortcuts.contains(shortcut), isSokIMCurrentInputSource() {
                 appDelegate()?.commit()
                 appDelegate()?.rotateFromShortcut()
             }

@@ -87,24 +87,20 @@ extension Engine {
     ) -> CharTuple? {
         debug("\(usage)/\(String(format: "0x%X", usage)) \(isOptionDown) \(isShiftDown) \(isCapsLockOn)")
 
-        let map = usageToTupleMap[usage]
-
-        // Caps Lock이 켜져있고 map이 Caps Lock의 영향을 받는다면 Shift가 눌린 것으로 가정하여 처리
-        var isShiftDown = isShiftDown
-        if isCapsLockOn && map?.capsLock == true {
-            isShiftDown = true
+        guard let map = usageToTupleMap[usage] else { return nil }
+        let shifted = isShiftDown || (isCapsLockOn && map.capsLock)
+        let tuple: CharTuple
+        switch (isOptionDown, shifted) {
+        case (true, true): tuple = map.optionShift
+        case (true, false): tuple = map.option
+        case (false, true): tuple = map.shift
+        case (false, false): tuple = map.base
         }
-
-        switch (isOptionDown, isShiftDown) {
-        case (true, true):
-            return map?.optionShift
-        case (true, false):
-            return map?.option
-        case (false, true):
-            return map?.shift
-        case (false, false):
-            return map?.base
+        // HID와 NSEvent 모두 같은 설정을 적용한다.
+        if tuple.char == "₩" && Preferences.graveOverWon {
+            return ("`", tuple.composable)
         }
+        return tuple
     }
 
     /** NSEvent -> CharTuple 매핑 */

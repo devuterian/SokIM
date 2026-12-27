@@ -3,6 +3,30 @@ import Foundation
 
 let defaultRange = NSRange(location: NSNotFound, length: 0)
 
+/** 전환용 오른쪽 키는 다음 글자나 스페이스의 보조 키로 쓰지 않는다. */
+struct InputModifiers {
+    let command, shift, option, control: Bool
+
+    init(_ keys: [ModifierUsage: InputType], shortcuts: Set<RotateShortcutType>) {
+        command = keys[.leftCommand] == .keyDown
+            || (keys[.rightCommand] == .keyDown && !shortcuts.contains(.rightCommand))
+        option = keys[.leftOption] == .keyDown
+            || (keys[.rightOption] == .keyDown && !shortcuts.contains(.rightOption))
+        shift = keys[.leftShift] == .keyDown || keys[.rightShift] == .keyDown
+        control = keys[.leftControl] == .keyDown || keys[.rightControl] == .keyDown
+    }
+
+    // 설정 화면에서 등록하는 단일 보조 키 조합과 정확히 일치해야 한다.
+    var spaceShortcut: RotateShortcutType? {
+        switch (command, shift, control, option) {
+        case (true, false, false, false): .commandSpace
+        case (false, true, false, false): .shiftSpace
+        case (false, false, true, false): .controlSpace
+        default: nil
+        }
+    }
+}
+
 /** 입력 상태 및 변화 */
 struct State: CustomStringConvertible {
     init() {}
@@ -62,32 +86,10 @@ struct State: CustomStringConvertible {
             // 눌린 키를 down에 기록
             down = input
 
-            // Command, Shift, Option, Control
-            // 한/A 키로 쓰는 오른쪽 Command·Option은 조합 키로 보지 않는다.
-            // 빠르게 치면 한/A 키를 떼기 전에 다음 글자가 눌리는데, 이걸 단축키로 보면 글자가 씹힌다.
-            let rightCommandIsRotate = Preferences.rotateShortcuts.contains(.rightCommand)
-            let rightOptionIsRotate = Preferences.rotateShortcuts.contains(.rightOption)
-            let isCommandDown = modifier[.leftCommand] == .keyDown
-                || (modifier[.rightCommand] == .keyDown && !rightCommandIsRotate)
-            let isShiftDown = modifier[.leftShift] == .keyDown || modifier[.rightShift] == .keyDown
-            let isOptionDown = modifier[.leftOption] == .keyDown
-                || (modifier[.rightOption] == .keyDown && !rightOptionIsRotate)
-            let isControlDown = modifier[.leftControl] == .keyDown || modifier[.rightControl] == .keyDown
-
-            // Command/Shift/Control + Space: keyDown인 경우 한/A 전환 // TODO: #15
-            if (
-                isCommandDown
-                && usage == SpecialUsage.space.rawValue
-                && Preferences.rotateShortcuts.contains(.commandSpace)
-            ) || (
-                isShiftDown
-                && usage == SpecialUsage.space.rawValue
-                && Preferences.rotateShortcuts.contains(.shiftSpace)
-            ) || (
-                isControlDown
-                && usage == SpecialUsage.space.rawValue
-                && Preferences.rotateShortcuts.contains(.controlSpace)
-            ) {
+            let shortcuts = Preferences.rotateShortcuts
+            let keys = InputModifiers(modifier, shortcuts: shortcuts)
+            if usage == SpecialUsage.space.rawValue,
+               let shortcut = keys.spaceShortcut, shortcuts.contains(shortcut) {
                 if skipNextRotate {
                     skipNextRotate = false
                 } else {
@@ -97,20 +99,14 @@ struct State: CustomStringConvertible {
             }
 
             // Control, Command: keyDown 상태인 경우 키 무시
-            if isControlDown || isCommandDown {
+            if keys.control || keys.command {
                 debug("Input ignored: \(input) \(modifier)")
 
                 return
             }
 
             // engine으로 현재 input을 tuple로 변환 가능하면
-            if var tuple = engine.usageToTuple(usage, isOptionDown, isShiftDown, isCapsLockOn) {
-                // "₩ 대신 ` 입력" 처리
-                if tuple.char == "₩" && Preferences.graveOverWon {
-                    tuple.char = "`"
-                }
-
-                // 입력 진행
+            if let tuple = engine.usageToTuple(usage, keys.option, keys.shift, isCapsLockOn) {
                 next(tuple)
             }
             // 그 외 모든 경우

@@ -1,3 +1,5 @@
+import Foundation
+
 /** 입력 가능한 초성 배열 */
 private let choArr: [Character] = Array("ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ")
 /** 초성 -> 순서 숫자 매핑 */
@@ -28,8 +30,18 @@ private struct Hangul {
     /** 종성 */
     var jong: Character?
 
-    init?(_ character: Character) {
-        debug("\(character)")
+    init?(_ input: Character) {
+        debug("\(input)")
+
+        // 분해형 초·중·종성은 한 음절로 합치고, 부호가 붙은 글자는 원문을 유지한다.
+        let character: Character
+        if input.unicodeScalars.count == 1 {
+            character = input
+        } else {
+            let normalized = String(input).decomposedStringWithCanonicalMapping.precomposedStringWithCanonicalMapping
+            guard normalized.unicodeScalars.count == 1, let syllable = normalized.first else { return nil }
+            character = syllable
+        }
 
         switch character {
             // 초성만, 단독 자음

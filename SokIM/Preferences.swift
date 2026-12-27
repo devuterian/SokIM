@@ -18,8 +18,9 @@ enum RotateKey: RawRepresentable, Hashable {
     init?(rawValue: String) {
         if let type = RotateShortcutType(rawValue: rawValue) {
             self = .shortcut(type)
-        } else if rawValue.hasPrefix("KeyCode:"), let code = Int(rawValue.dropFirst("KeyCode:".count)) {
-            self = .keyCode(code)
+        } else if rawValue.hasPrefix("KeyCode:"),
+                  let code = UInt16(rawValue.dropFirst("KeyCode:".count)) {
+            self = .keyCode(Int(code))
         } else {
             return nil
         }
@@ -57,7 +58,11 @@ private struct Defaults {
     }
 
     static func get(_ key: Key) -> [RotateKey]? {
-        container.stringArray(forKey: key.rawValue)?.compactMap { RotateKey(rawValue: $0) }
+        guard let values = container.stringArray(forKey: key.rawValue) else { return nil }
+        var seen = Set<RotateKey>()
+        let keys = values.compactMap(RotateKey.init(rawValue:)).filter { seen.insert($0).inserted }
+        // 사용자가 모두 지운 빈 목록은 유지하고, 전부 손상된 경우에만 이전 설정으로 복구한다.
+        return keys.isEmpty && !values.isEmpty ? nil : keys
     }
 
     static func get(_ key: Key) -> Bool? {

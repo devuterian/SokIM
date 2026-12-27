@@ -214,9 +214,15 @@ func isSokIMCurrentInputSource() -> Bool {
 func containsHangul(_ text: String?) -> Bool {
     guard let text else { return false }
     return text.unicodeScalars.contains { scalar in
-        (0x1100...0x11FF).contains(scalar.value)
-            || (0x3130...0x318F).contains(scalar.value)
-            || (0xAC00...0xD7AF).contains(scalar.value)
+        switch scalar.value {
+        case 0x1100...0x11FF, 0x3131...0x318E, 0xA960...0xA97C,
+             0xAC00...0xD7A3, 0xD7B0...0xD7C6, 0xD7CB...0xD7FB,
+             0xFFA0...0xFFBE, 0xFFC2...0xFFC7, 0xFFCA...0xFFCF,
+             0xFFD2...0xFFD7, 0xFFDA...0xFFDC:
+            true
+        default:
+            false
+        }
     }
 }
 
